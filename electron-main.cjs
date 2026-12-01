@@ -24,9 +24,11 @@ const port = Number(process.env.PORT || 3187);
 function waitForServer(url, tries=60){return new Promise((resolve,reject)=>{let n=0;const tick=()=>{const req=http.get(url,res=>{res.resume();resolve()});req.on('error',()=>{if(++n>=tries)return reject(new Error('Setia local server did not start'));setTimeout(tick,250)});};tick()})}
 async function createWindow(){
  const serverFile=app.isPackaged?path.join(process.resourcesPath,'app.asar.unpacked','server.js'):path.join(__dirname,'server.js');
- backend=fork(serverFile,[],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',SETIA_WEB_ROOT:app.getAppPath(),SETIA_PROVIDER:process.env.SETIA_PROVIDER||'auto'},stdio:'inherit'});
+ const dbPath=path.join(app.getPath('userData'),'schoolyar.sqlite');
+ backend=fork(serverFile,[],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',SETIA_WEB_ROOT:app.getAppPath(),SCHOOLYAR_DB_PATH:dbPath,SETIA_PROVIDER:process.env.SETIA_PROVIDER||'auto'},stdio:'inherit'});
  await waitForServer(`http://127.0.0.1:${port}/api/setia/status`);
  win=new BrowserWindow({width:1280,height:850,minWidth:900,minHeight:650,webPreferences:{preload:path.join(app.getAppPath(),'electron-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:!app.isPackaged}});
+ await win.webContents.session.clearStorageData({storages:['serviceworkers','cachestorage']});
  await win.loadURL(`http://127.0.0.1:${port}`);
  win.webContents.on('before-input-event',(event,input)=>{if(app.isPackaged&&((input.control&&input.shift&&input.key.toLowerCase()==='i')||input.key==='F12'))event.preventDefault()});
  win.on('closed',()=>win=null);

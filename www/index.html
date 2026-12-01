@@ -998,7 +998,7 @@ function ticker(){const d=document.createElement('div');d.className='hxtkw';cons
 <script src="payroll-core.js"></script>
 <script>
 (async()=>{
-const $=i=>document.getElementById(i),APP_VER='1.9.1';
+const $=i=>document.getElementById(i),APP_VER='1.9.2';
 const licenseBootPromise=window.schoolyarBridge?window.schoolyarBridge.getLicenseState().catch(()=>null):Promise.resolve(null);
 const MN=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'],SEA=['بهار','تابستان','پاییز','زمستان'];
 const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]),en=s=>String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));

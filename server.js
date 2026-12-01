@@ -3,7 +3,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const SetiaCore = require('./setia-core.js');
+const sqlJsDir=path.join(process.env.SETIA_WEB_ROOT||__dirname,'node_modules','sql.js');
+const initSqlJs = require(sqlJsDir);
 
 function loadEnv(){
   const file=path.join(__dirname,'.env');
@@ -22,6 +23,19 @@ const ROOT=process.env.SETIA_WEB_ROOT||__dirname;
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.woff2':'font/woff2'};
 const buckets=new Map();
 const sessions=new Map();
+const DB_FILE=process.env.SCHOOLYAR_DB_PATH||'';
+let sqlite=null, sqliteReady=Promise.resolve();
+if(DB_FILE){
+  sqliteReady=initSqlJs({locateFile:file=>path.join(sqlJsDir,'dist',file)}).then(SQL=>{
+    fs.mkdirSync(path.dirname(DB_FILE),{recursive:true});
+    if(fs.existsSync(DB_FILE)) sqlite=new SQL.Database(new Uint8Array(fs.readFileSync(DB_FILE)));
+    else sqlite=new SQL.Database();
+    sqlite.run('CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)');
+    persistSqlite();
+  });
+}
+function persistSqlite(){if(!sqlite||!DB_FILE)return;const bytes=sqlite.export();fs.writeFileSync(DB_FILE,Buffer.from(bytes));}
+function isLocalRequest(req){const peer=String(req.socket.remoteAddress||'').toLowerCase();return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer);}
 function cookieValue(req,name){const raw=req.headers.cookie||'';for(const part of raw.split(';')){const i=part.indexOf('=');if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim())}return ''}
 function authenticated(req){const token=cookieValue(req,'setia_session'),until=sessions.get(token);if(!token||!until||until<Date.now()){sessions.delete(token);return false}return true}
 function safeEqual(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)}
@@ -51,6 +65,9 @@ async function handleAI(req,res){
 }
 const server=http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://localhost');
+  if(u.pathname==='/api/db/load'&&req.method==='GET'){if(!DB_FILE||!isLocalRequest(req))return json(res,403,{error:'دسترسی مجاز نیست.'});try{await sqliteReady;const q=sqlite.exec('SELECT payload FROM app_state WHERE id=1');return json(res,200,{payload:q.length&&q[0].values.length?q[0].values[0][0]:null,backend:'sqlite'})}catch(e){console.error('SQLite load failed',e);return json(res,500,{error:'خواندن پایگاه داده SQLite ممکن نشد.'})}}
+  if(u.pathname==='/api/db/save'&&req.method==='POST'){if(!DB_FILE||!isLocalRequest(req))return json(res,403,{error:'دسترسی مجاز نیست.'});let body;try{body=await readBody(req,52000000);if(typeof body.payload!=='string'||body.payload.length>50000000)throw new Error('payload');await sqliteReady;sqlite.run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at',[body.payload,new Date().toISOString()]);persistSqlite();return json(res,200,{ok:true,backend:'sqlite'})}catch(e){console.error('SQLite save failed',e);return json(res,400,{error:'ذخیره در پایگاه داده SQLite انجام نشد.'})}}
+  if(u.pathname==='/api/db/clear'&&req.method==='POST'){if(!DB_FILE||!isLocalRequest(req))return json(res,403,{error:'دسترسی مجاز نیست.'});try{await sqliteReady;sqlite.run('DELETE FROM app_state WHERE id=1');persistSqlite();return json(res,200,{ok:true})}catch(e){return json(res,500,{error:'پاک‌سازی پایگاه داده انجام نشد.'})}}
   if(u.pathname==='/api/setia/status'&&req.method==='GET')return json(res,200,{configured:false,localConfigured:true,accessConfigured:!!process.env.SETIA_ACCESS_PASSWORD,authenticated:authenticated(req),provider:'local',localModel:LOCAL_MODEL});
   if(u.pathname==='/api/setia/login'&&req.method==='POST'){
     const ip=String(req.socket.remoteAddress||'unknown').replace(/^::ffff:/,'');
@@ -62,12 +79,12 @@ const server=http.createServer(async(req,res)=>{
     const secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https';
     res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Set-Cookie':'setia_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'+(secure?'; Secure':'')});return res.end(JSON.stringify({ok:true}));
   }
-  if(u.pathname==='/api/setia'&&req.method==='POST'){const peer=String(req.socket.remoteAddress||'').toLowerCase();const localReq=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer);try{req._setiaBody=await readBody(req)}catch(e){return json(res,400,{error:e.message})} if(!authenticated(req)&&!localReq)return json(res,401,{error:'ابتدا وارد ستیا شوید.'});return handleAI(req,res);}
+  if(u.pathname==='/api/setia'&&req.method==='POST'){const localReq=isLocalRequest(req);try{req._setiaBody=await readBody(req)}catch(e){return json(res,400,{error:e.message})} if(!authenticated(req)&&!localReq)return json(res,401,{error:'ابتدا وارد ستیا شوید.'});return handleAI(req,res);}
   if(u.pathname.startsWith('/api/'))return json(res,404,{error:'مسیر API پیدا نشد.'});
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405);return res.end('Method Not Allowed')}
   let pathname=decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname);
   const file=path.resolve(ROOT,'.'+pathname);
   if(!file.startsWith(ROOT+path.sep)&&file!==path.join(ROOT,'index.html')){res.writeHead(403);return res.end('Forbidden')}
-  fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not Found')}res.writeHead(200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'});if(req.method==='HEAD')return res.end();res.end(buf)})
+  fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not Found')}res.writeHead(200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream','Cache-Control':path.basename(file)==='index.html'?'no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'});if(req.method==='HEAD')return res.end();res.end(buf)})
 });
-server.listen(PORT,HOST,()=>console.log(`Setia server listening on http://${HOST}:${PORT} (provider: local; model: ${LOCAL_MODEL})`));
+sqliteReady.then(()=>server.listen(PORT,HOST,()=>console.log(`Setia server listening on http://${HOST}:${PORT} (provider: local; model: ${LOCAL_MODEL}; database: ${DB_FILE?'SQLite':'browser'})`))).catch(err=>{console.error('SQLite initialization failed',err);process.exit(1)});
