@@ -1,0 +1,8 @@
+{
+  "appId": "ir.schoolyar.setia",
+  "appName": "مدرسه‌یار و ستیا",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
