@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -21,6 +21,8 @@ ipcMain.handle('schoolyar:verify-license',(_,code)=>verifyLicenseCode(code));
 ipcMain.handle('schoolyar:set-license-code',(_,code)=>{const payload=verifyLicenseCode(code);if(!payload)return false;const s=readLicenseState();s.licenseCode=String(code||'').trim();writeLicenseState(s);return true});
 ipcMain.handle('schoolyar:mark-license-notice',(_,day)=>{const s=readLicenseState();s.lastNoticeDate=String(day||'');writeLicenseState(s);return true});
 const port = Number(process.env.PORT || 3187);
+function deepLink(u){try{const x=new URL(u),id=x.pathname.replace(/^\//,'');if(/(^|\.)ble\.ir$/.test(x.hostname)&&id)return 'bale://resolve?domain='+encodeURIComponent(id);if(/(^|\.)eitaa\.com$/.test(x.hostname)&&id)return 'eitaa://resolve?domain='+encodeURIComponent(id)}catch(_){}return ''}
+async function openExt(u){if(!/^(https?|mailto|tel):/i.test(u))return;const d=deepLink(u);if(d){try{await shell.openExternal(d);return}catch(_){}}try{await shell.openExternal(u)}catch(_){}}
 function waitForServer(url, tries=60){return new Promise((resolve,reject)=>{let n=0;const tick=()=>{const req=http.get(url,res=>{res.resume();resolve()});req.on('error',()=>{if(++n>=tries)return reject(new Error('Setia local server did not start'));setTimeout(tick,250)});};tick()})}
 async function createWindow(){
  const serverFile=app.isPackaged?path.join(process.resourcesPath,'app.asar.unpacked','server.js'):path.join(__dirname,'server.js');
@@ -31,8 +33,11 @@ async function createWindow(){
  await win.webContents.session.clearStorageData({storages:['serviceworkers','cachestorage']});
  await win.loadURL(`http://127.0.0.1:${port}`);
  win.webContents.on('before-input-event',(event,input)=>{if(app.isPackaged&&((input.control&&input.shift&&input.key.toLowerCase()==='i')||input.key==='F12'))event.preventDefault()});
+ win.removeMenu();win.setMenuBarVisibility(false);
+ win.webContents.setWindowOpenHandler(({url})=>{openExt(url);return {action:'deny'}});
+ win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('http://127.0.0.1:'+port)){e.preventDefault();openExt(url)}});
  win.on('closed',()=>win=null);
 }
-app.whenReady().then(createWindow).catch(err=>{console.error(err);app.quit()});
+app.whenReady().then(()=>{Menu.setApplicationMenu(null);return createWindow()}).catch(err=>{console.error(err);app.quit()});
 app.on('window-all-closed',()=>{if(backend)backend.kill();if(process.platform!=='darwin')app.quit()});
 app.on('before-quit',()=>{if(backend)backend.kill()});
