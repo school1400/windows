@@ -1,0 +1,8 @@
+node_modules/
+release/
+dist/
+android/
+ios/
+.env
+*.log
+.DS_Store
