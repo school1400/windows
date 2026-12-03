@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -15,19 +15,6 @@ function licenseFile(){return path.join(app.getPath('userData'),'schoolyar-licen
 function readLicenseState(){const file=licenseFile();let s={};try{s=JSON.parse(fs.readFileSync(file,'utf8'))||{}}catch(_){}const now=Date.now(),regStart=readRegistryValue('TrialStart'),regSeen=readRegistryValue('LastSeen');if(!s.trialStart){s.trialStart=regStart||now;s.v=1}if(!s.lastSeen)s.lastSeen=regSeen||now;if(s.lastSeen&&now<s.lastSeen-300000)s.clockRollback=true;if(readRegistryValue('ClockRollback')===1)s.clockRollback=true;s.lastSeen=Math.max(now,s.lastSeen||now);writeLicenseState(s);writeRegistryValue('TrialStart',s.trialStart);writeRegistryValue('LastSeen',s.lastSeen);if(s.clockRollback)writeRegistryValue('ClockRollback',1);return s}
 function writeLicenseState(s){try{fs.mkdirSync(path.dirname(licenseFile()),{recursive:true});fs.writeFileSync(licenseFile(),JSON.stringify(s),'utf8')}catch(e){console.error('Could not persist license state',e)}}
 function verifyLicenseCode(code){try{const p=String(code||'').trim().split('.');if(p.length!==2)return null;const payloadBytes=Buffer.from(p[0].replace(/-/g,'+').replace(/_/g,'/'),'base64'),sig=Buffer.from(p[1].replace(/-/g,'+').replace(/_/g,'/'),'base64'),payload=JSON.parse(payloadBytes.toString('utf8'));const key=crypto.createPublicKey({key:{"kty":"RSA","n":"tWJZ4TqwHMCc6p80QoHbtCFYHosh1uvgOTdDHsk0VjVoI-gCyWHJLPYG6iyOe1u2DaNrgPTryGrlQmKai3KmLHdS18CsFT0Bi3-PXzBuCZMoTittE4REC5f7sk-bYP2GktNHalHULXvn97QsFvnl0GBmgxNU5Z0qawbNl0b3QEQNu_Q7mAk6OIfN94JggbQiw87vsXnf8soLj5Y4Nw8Qfm9hwbms3BDcCS51lDVyDWRCCWoKuo0H9kxbIVxcdgQ7bLWbD4Ez77AVCJNpSJsx8jPz2vMtyXgu3kO5WDbTYve8vPIReX-2lVmma_6AtEihGkTMGaUcMnB4c0Rlyn7-yw","e":"AQAB"},format:'jwk'});if(!crypto.verify('RSA-SHA256',payloadBytes,key,sig))return null;if(payload.product!=='schoolyar'||payload.v!==1||String(payload.deviceId||'').toUpperCase()!==hardwareId())return null;const now=new Date(),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');if(!/^\d{4}-\d{2}-\d{2}$/.test(payload.from)||!/^\d{4}-\d{2}-\d{2}$/.test(payload.to)||payload.from>payload.to||today<payload.from||today>payload.to)return null;return payload}catch(_){return null}}
-ipcMain.handle('schoolyar:save-pdf',async(_,html,size,title)=>{
-  const fs=require('fs'),pathMod=require('path');
-  const pw=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
-  try{
-    await pw.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(String(html||'')));
-    await new Promise(r=>setTimeout(r,400));
-    const data=await pw.webContents.printToPDF({pageSize:size==='A5'?'A5':'A4',printBackground:true,marginsType:1,landscape:false});
-    const r=await dialog.showSaveDialog(win||undefined,{defaultPath:pathMod.join(app.getPath('documents'),String(title||'report').replace(/[\\/:*?"<>|]/g,'-')+'.pdf'),filters:[{name:'PDF',extensions:['pdf']}]});
-    if(r.canceled||!r.filePath)return {ok:false,canceled:true};
-    fs.writeFileSync(r.filePath,data);shell.showItemInFolder(r.filePath);return {ok:true};
-  }catch(e){return {ok:false,error:String(e&&e.message||e)}}
-  finally{pw.destroy()}
-});
 ipcMain.handle('schoolyar:hardware-id',()=>hardwareId());
 ipcMain.handle('schoolyar:license-state',()=>{const s=readLicenseState();return {trialStart:s.trialStart,trialEnd:s.trialStart+3*24*60*60*1000,lastSeen:s.lastSeen,lastNoticeDate:s.lastNoticeDate||'',clockRollback:!!s.clockRollback,licenseCode:s.licenseCode||''}});
 ipcMain.handle('schoolyar:verify-license',(_,code)=>verifyLicenseCode(code));

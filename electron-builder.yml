@@ -24,7 +24,8 @@ win:
     - nsis
 nsis:
   oneClick: false
+  buildUniversalInstaller: false
   allowToChangeInstallationDirectory: true
-  
+
 asarUnpack:
   - server.js
