@@ -19,7 +19,7 @@ test('Windows license is bound to WMI hardware data and stored outside browser l
 });
 test('Windows 7 legacy packaging targets both 32-bit and 64-bit Electron builds',()=>{
  const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
- assert.equal(pkg.devDependencies.electron,'22.3.27');assert.match(pkg.scripts['build:win'],/--ia32 --x64/);
+ assert.equal(pkg.devDependencies.electron,'22.3.27');assert.match(pkg.scripts['build:win'],/--x64/);assert.match(pkg.scripts['build:win'],/--ia32/);assert.doesNotMatch(pkg.scripts['build:win'],/--ia32 --x64|--x64 --ia32/);
 });
 
 test('license settings visibility and enforcement rely on the trusted Electron bridge, not browser platform detection',()=>{

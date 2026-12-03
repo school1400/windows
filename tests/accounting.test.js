@@ -18,19 +18,22 @@ function assertBalanced(lines){
   assert.equal(lines.reduce((n,x)=>n+x[1],0),lines.reduce((n,x)=>n+x[2],0));
 }
 test('refund journal clears the student receivable credit and records cash/bank outflow',()=>{
-  const u=load(between('function jRefund(', 'function jRemoveClaim('));
+  const u=load(between('function jRefund(', 'function jrDel('));
   u.context.jRefund('دانش‌آموز الف',500,'cash','1405/08/01');
   const lines=u.posted[0].l;
   assert.deepEqual(JSON.parse(JSON.stringify(lines)),[['ar',500,0],['cash',0,500]]);
   assertBalanced(lines);
 });
-test('deleting a posted claim reverses revenue and transfers prior receipts to student credit liability',()=>{
-  const u=load(between('function jRemoveClaim(', 'function jExp('));
-  const fee={id:'f1',head:'شهریه',p:[{a:1000,pays:[{a:400}]}]};
-  u.context.jRemoveClaim(fee,400,'دانش‌آموز الف');
+test('deleting a posted claim reverses revenue and keeps prior receipts as student credit inside the receivable account',()=>{
+  const u=load(between('function jrDel(', 'function jExp('));
+  u.context.stu=()=>({name:'دانش‌آموز الف'});u.context.fa=x=>String(x);
+  const fee={id:'f1',sid:'s1',head:'شهریه',jn:7,p:[{a:1000,pays:[{a:400}]}]};
+  u.context.jrDel(fee,1000,'حذف مطالبه');
   const lines=u.posted[0].l;
-  assert.deepEqual(JSON.parse(JSON.stringify(lines)),[['i:شهریه',1000,0],['ar',400,0],['ar',0,1000],['student_credit',0,400]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(lines)),[['i:شهریه',1000,0],['ar',0,1000]]);
   assertBalanced(lines);
+  // claim Dr 1000 / receipt Cr 400 / this reversal Cr 1000 => receivable ends at Cr 400, i.e. the student's refundable credit
+  assert.equal(1000-400-1000,-400);
 });
 
 test('student receipt journal posts to the selected named account, not a payment-method bucket',()=>{

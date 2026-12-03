@@ -1,12 +1,12 @@
 {
   "name": "school-main-setia",
-  "version": "1.9.2",
+  "version": "1.9.4",
   "private": true,
   "description": "Schoolyar with SQLite persistence, Persian Setia AI and offline school management",
   "scripts": {
     "start": "node server.js",
     "desktop": "electron .",
-    "build:win": "electron-builder --win nsis --ia32 --x64",
+    "build:win": "electron-builder --win nsis --x64 --publish never && electron-builder --win nsis --ia32 --publish never",
     "cap:sync": "node prepare-mobile.cjs && cap sync",
     "android": "cap open android",
     "ios": "cap open ios",
