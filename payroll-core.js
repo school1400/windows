@@ -16,7 +16,7 @@
   }
   function profile(employee){
     const e=employee||{};
-    return {base:first(e,['salary','sal','baseSalary'],0),responsibility:first(e,['responsibility','resp'],0),persons:first(e,['supplementPersons'],1),basis:e.salaryBasis||'monthly30',baseInsured:e.baseInsured!==false,responsibilityInsured:e.responsibilityInsured!==false,overtimeInsured:e.overtimeInsured!==false};
+    return {base:first(e,['salary','sal','baseSalary'],0),responsibility:first(e,['responsibility','resp'],0),persons:1+(e&&e.marital==='متأهل'?1:0)+Math.max(0,Math.floor(number(e&&e.kids)||0)),basis:e.salaryBasis||'monthly30',baseInsured:e.baseInsured!==false,responsibilityInsured:e.responsibilityInsured!==false,overtimeInsured:e.overtimeInsured!==false};
   }
   function selectEmployee(staff,id){
     const active=(staff||[]).filter(x=>x.active!==false);
